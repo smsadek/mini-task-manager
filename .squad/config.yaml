@@ -1,0 +1,13 @@
+version: 1
+project:
+  name: mini-task-manager
+  primaryLanguage: javascript
+  projectRoots:
+    - .
+tracker:
+  type: none
+naming:
+  includeTrackerId: false
+  globalSequence: true
+agents:
+  - claude-code
