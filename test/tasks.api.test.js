@@ -66,6 +66,47 @@ test('POST /api/tasks with a blank title returns 400 and creates nothing', async
   assert.strictEqual(after.length, before.length);
 });
 
+test('POST /api/tasks with no title field returns 400 and creates nothing', async () => {
+  const before = await (await fetch(baseUrl)).json();
+
+  const res = await fetch(baseUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ description: 'no title at all' }),
+  });
+
+  assert.strictEqual(res.status, 400);
+  const body = await res.json();
+  assert.strictEqual(body.error, 'title is required');
+
+  const after = await (await fetch(baseUrl)).json();
+  assert.strictEqual(after.length, before.length);
+});
+
+test('POST /api/tasks with description omitted defaults to an empty string', async () => {
+  const res = await fetch(baseUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ title: 'No description here' }),
+  });
+
+  assert.strictEqual(res.status, 201);
+  const task = await res.json();
+  assert.strictEqual(task.description, '');
+});
+
+test('POST /api/tasks with malformed JSON returns 400', async () => {
+  const res = await fetch(baseUrl, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: '{ "title": "unterminated',
+  });
+
+  assert.strictEqual(res.status, 400);
+  const body = await res.json();
+  assert.strictEqual(body.error, 'invalid JSON');
+});
+
 test('GET /api/tasks on a fresh database returns an empty array', async () => {
   const freshDbPath = path.join(os.tmpdir(), `mini-task-manager-test-fresh-${Date.now()}.db`);
   process.env.DB_PATH = freshDbPath;
@@ -100,20 +141,27 @@ test('GET /api/tasks on a fresh database returns an empty array', async () => {
 });
 
 test('GET /api/tasks returns tasks newest first', async () => {
+  const beforeIds = (await (await fetch(baseUrl)).json()).map((t) => t.id);
+
   await fetch(baseUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title: 'First task' }),
+    body: JSON.stringify({ title: 'Ordering task A' }),
   });
   await fetch(baseUrl, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ title: 'Second task' }),
+    body: JSON.stringify({ title: 'Ordering task B' }),
   });
 
-  const res = await fetch(baseUrl);
-  const tasks = await res.json();
+  const tasks = await (await fetch(baseUrl)).json();
+  const newIds = tasks.map((t) => t.id).filter((id) => !beforeIds.includes(id));
 
-  assert.ok(tasks.length >= 2);
-  assert.strictEqual(tasks[0].title, 'Second task');
+  assert.strictEqual(tasks[0].title, 'Ordering task B');
+  assert.strictEqual(tasks[1].title, 'Ordering task A');
+  // ids strictly descending across the whole page confirms real ORDER BY id
+  // DESC, not just that the two new rows happen to land on top.
+  for (let i = 1; i < newIds.length; i++) {
+    assert.ok(newIds[i - 1] > newIds[i], 'ids must be strictly descending');
+  }
 });
